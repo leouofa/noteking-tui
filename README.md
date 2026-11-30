@@ -51,28 +51,65 @@ A fast, keyboard-driven terminal user interface (TUI) for the [NoteKing](https:/
 - **Live Search**:
   - `/`: Real-time full-text search across note titles and bodies. Press `Esc` to clear.
 
-## Installation & Running
+## Installation
 
 > [!NOTE]
 > `noteking-tui` connects to a running [NoteKing](https://github.com/leouofa/noteking) backend instance (defaults to `NOTEKING_REMOTE_URL` or `http://localhost:3000`).
 
-### Build from Source
+### Installation on macOS
+
+#### Quick Install (One-Liner)
+
+Download the pre-built Apple Silicon (arm64) binary directly from GitHub releases into `~/.local/bin`:
 
 ```bash
-# Build
+mkdir -p ~/.local/bin && \
+curl -fsSL https://github.com/leouofa/noteking-tui/releases/download/v1.1.1/noteking-tui -o ~/.local/bin/noteking-tui && \
+chmod +x ~/.local/bin/noteking-tui
+```
+
+#### PATH Setup
+
+Ensure `~/.local/bin` is in your `$PATH` by adding the following to your shell profile (`~/.zshrc` or `~/.bashrc`):
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+#### macOS Gatekeeper Note
+
+If macOS blocks execution of the downloaded binary with a security prompt ("cannot be opened because the developer cannot be verified"), remove the quarantine attribute:
+
+```bash
+xattr -d com.apple.quarantine ~/.local/bin/noteking-tui
+```
+
+### Building from Source
+
+Alternatively, clone the repository and build from source using Cargo:
+
+```bash
+git clone https://github.com/leouofa/noteking-tui.git
+cd noteking-tui
 cargo build --release
 
+# The compiled binary is at ./target/release/noteking-tui
+```
+
+### Running
+
+```bash
 # Run (defaults to NOTEKING_REMOTE_URL if set, otherwise http://localhost:3000)
-cargo run
+noteking-tui
 
 # Force local host even if NOTEKING_REMOTE_URL is set
-cargo run -- --local
+noteking-tui --local
 
 # Specify any target host explicitly
-cargo run -- --url http://100.96.219.81:3009
+noteking-tui --url http://100.96.219.81:3009
 
 # Allow in-app Host Switcher even when NOTEKING_REMOTE_URL is set
-cargo run -- --allow-switch
+noteking-tui --allow-switch
 ```
 
 ## Keyboard Shortcuts
