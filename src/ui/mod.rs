@@ -2,19 +2,25 @@ pub mod detail;
 pub mod modals;
 pub mod note_list;
 pub mod sidebar;
+pub mod theme;
 
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
+use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, Pane};
 
 pub fn render(f: &mut Frame, app: &App) {
     let area = f.area();
+    f.render_widget(
+        Block::default().style(Style::default().bg(theme::BG_MAIN).fg(theme::FG_PRIMARY)),
+        area,
+    );
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -61,17 +67,17 @@ fn render_header(f: &mut Frame, app: &App, area: Rect) {
 
     let mut spans = vec![
         Span::styled(
-            " ♛ NOTEKING ",
+            " \u{f039e} NOTEKING ",
             Style::default()
-                .fg(Color::Black)
-                .bg(Color::Yellow)
+                .fg(theme::BG_DARK)
+                .bg(theme::ACCENT)
                 .add_modifier(Modifier::BOLD),
         ),
         Span::raw(" "),
         Span::styled(
             host_badge,
             Style::default()
-                .fg(Color::LightYellow)
+                .fg(theme::ACCENT)
                 .add_modifier(Modifier::BOLD),
         ),
     ];
@@ -79,41 +85,48 @@ fn render_header(f: &mut Frame, app: &App, area: Rect) {
     if app.config.allow_host_switcher {
         spans.push(Span::styled(
             " (H to switch) ",
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(theme::FG_MUTED),
         ));
     }
 
     spans.push(Span::styled(
         format!(" · {}", stats_text),
-        Style::default().fg(Color::Gray),
+        Style::default().fg(theme::FG_SECONDARY),
     ));
 
     spans.push(Span::styled(
         format!(" · [View: {}]", app.view_mode.label()),
-        Style::default().fg(Color::Cyan),
+        Style::default().fg(theme::CYAN),
     ));
 
     if let Some(query) = &app.search_query {
         spans.push(Span::styled(
             format!(" · [Filter: \"{}\"] (Esc to clear)", query),
             Style::default()
-                .fg(Color::LightYellow)
+                .fg(theme::YELLOW)
                 .add_modifier(Modifier::BOLD),
         ));
     }
 
-    let p = Paragraph::new(Line::from(spans)).block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(Color::DarkGray)),
-    );
+    let p = Paragraph::new(Line::from(spans))
+        .style(Style::default().bg(theme::BG_DARK).fg(theme::FG_PRIMARY))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Plain)
+                .border_style(Style::default().fg(theme::FG_MUTED))
+                .style(Style::default().bg(theme::BG_DARK)),
+        );
     f.render_widget(p, area);
 }
 
 fn render_footer(f: &mut Frame, app: &App, area: Rect) {
     let status_span = if let Some((msg, is_error)) = &app.status {
-        let color = if *is_error { Color::Red } else { Color::Green };
+        let color = if *is_error {
+            theme::RED
+        } else {
+            theme::GREEN
+        };
         Span::styled(
             format!(" ● {} ", msg),
             Style::default().fg(color).add_modifier(Modifier::BOLD),
@@ -132,7 +145,7 @@ fn render_footer(f: &mut Frame, app: &App, area: Rect) {
         };
         Span::styled(
             format!(" {} ", focus_hint),
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(theme::FG_MUTED),
         )
     };
 
@@ -142,14 +155,17 @@ fn render_footer(f: &mut Frame, app: &App, area: Rect) {
         "1/2/3: panes | v: view | /: search | ?: help | q: quit "
     };
 
-    let key_hints = Span::styled(key_hints_str, Style::default().fg(Color::DarkGray));
+    let key_hints = Span::styled(key_hints_str, Style::default().fg(theme::FG_MUTED));
 
     let total_width = area.width as usize;
-    let left_len = status_span.content.len();
-    let right_len = key_hints.content.len();
+    let left_len = status_span.content.width();
+    let right_len = key_hints.content.width();
     let pad = total_width.saturating_sub(left_len + right_len);
 
     let line = Line::from(vec![status_span, Span::raw(" ".repeat(pad)), key_hints]);
 
-    f.render_widget(Paragraph::new(line), area);
+    f.render_widget(
+        Paragraph::new(line).style(Style::default().bg(theme::BG_DARK).fg(theme::FG_PRIMARY)),
+        area,
+    );
 }
