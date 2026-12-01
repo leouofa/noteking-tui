@@ -11,6 +11,7 @@ use crate::checklist::{
     append_to_note, parse_checklist_items, toggle_checklist_item_by_index, ChecklistItem,
 };
 use crate::config::{get_preset_hosts, Config};
+use crate::input::{KeyOutcome, TextInput};
 use crate::models::{Note, NoteDetail, NoteInput, Project, ProjectInput, Stats};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,27 +85,27 @@ pub enum DeleteTarget {
 pub enum Modal {
     HostSwitcher {
         cursor: usize,
-        custom_input: String,
+        custom_input: TextInput,
         entering_custom: bool,
     },
     Search {
-        input: String,
+        input: TextInput,
     },
     QuickAppendNote {
-        content_input: String,
-        section_input: String,
+        content_input: TextInput,
+        section_input: TextInput,
         as_task: bool,
         focus_field: usize, // 0: content, 1: section, 2: as_task
     },
     ProjectForm {
         id: Option<u64>,
-        name_input: String,
-        desc_input: String,
+        name_input: TextInput,
+        desc_input: TextInput,
         focus_desc: bool,
     },
     NoteForm {
         id: Option<u64>,
-        title_input: String,
+        title_input: TextInput,
         project_choice_idx: usize, // 0 = None (Standalone), 1.. = index into projects
         pinned: bool,
         focus_field: usize, // 0: title, 1: project, 2: pinned
@@ -114,8 +115,8 @@ pub enum Modal {
     },
     Attachments {
         cursor: usize,
-        upload_input: Option<String>,
-        dest_input: Option<String>,
+        upload_input: Option<TextInput>,
+        dest_input: Option<TextInput>,
     },
     Help,
 }
@@ -580,7 +581,7 @@ impl App {
                 if self.config.allow_host_switcher {
                     self.modal = Some(Modal::HostSwitcher {
                         cursor: 0,
-                        custom_input: self.config.base_url.clone(),
+                        custom_input: TextInput::new(self.config.base_url.clone()),
                         entering_custom: false,
                     });
                 } else {
@@ -592,7 +593,7 @@ impl App {
             }
             KeyCode::Char('/') => {
                 self.modal = Some(Modal::Search {
-                    input: self.search_query.clone().unwrap_or_default(),
+                    input: TextInput::new(self.search_query.clone().unwrap_or_default()),
                 });
             }
             KeyCode::Char('r') => {
@@ -652,8 +653,8 @@ impl App {
             KeyCode::Char('n') => {
                 self.modal = Some(Modal::ProjectForm {
                     id: None,
-                    name_input: String::new(),
-                    desc_input: String::new(),
+                    name_input: TextInput::default(),
+                    desc_input: TextInput::default(),
                     focus_desc: false,
                 });
             }
@@ -661,8 +662,8 @@ impl App {
                 if let ScopeItem::Project(p) = self.get_sidebar_item(self.sidebar_selected) {
                     self.modal = Some(Modal::ProjectForm {
                         id: Some(p.id),
-                        name_input: p.name,
-                        desc_input: p.description.unwrap_or_default(),
+                        name_input: TextInput::new(p.name),
+                        desc_input: TextInput::new(p.description.unwrap_or_default()),
                         focus_desc: false,
                     });
                 }
@@ -718,8 +719,8 @@ impl App {
             KeyCode::Char('a') => {
                 if self.current_note.is_some() {
                     self.modal = Some(Modal::QuickAppendNote {
-                        content_input: String::new(),
-                        section_input: String::new(),
+                        content_input: TextInput::default(),
+                        section_input: TextInput::default(),
                         as_task: false,
                         focus_field: 0,
                     });
@@ -746,7 +747,7 @@ impl App {
                 };
                 self.modal = Some(Modal::NoteForm {
                     id: None,
-                    title_input: String::new(),
+                    title_input: TextInput::default(),
                     project_choice_idx: default_proj_idx,
                     pinned: false,
                     focus_field: 0,
@@ -765,7 +766,7 @@ impl App {
                         .unwrap_or(0);
                     self.modal = Some(Modal::NoteForm {
                         id: Some(detail.id),
-                        title_input: detail.title.clone(),
+                        title_input: TextInput::new(detail.title.clone()),
                         project_choice_idx: proj_choice,
                         pinned: detail.pinned,
                         focus_field: 0,
@@ -857,8 +858,8 @@ impl App {
             KeyCode::Char('a') => {
                 if self.current_note.is_some() {
                     self.modal = Some(Modal::QuickAppendNote {
-                        content_input: String::new(),
-                        section_input: String::new(),
+                        content_input: TextInput::default(),
+                        section_input: TextInput::default(),
                         as_task: false,
                         focus_field: 0,
                     });
@@ -905,7 +906,7 @@ impl App {
                         .unwrap_or(0);
                     self.modal = Some(Modal::NoteForm {
                         id: Some(detail.id),
-                        title_input: detail.title.clone(),
+                        title_input: TextInput::new(detail.title.clone()),
                         project_choice_idx: proj_choice,
                         pinned: detail.pinned,
                         focus_field: 0,
@@ -935,95 +936,115 @@ impl App {
                 cursor,
                 mut custom_input,
                 entering_custom,
-            }) => match key {
-                KeyCode::Esc => self.modal = None,
-                KeyCode::Up => {
-                    if !entering_custom && cursor > 0 {
-                        self.modal = Some(Modal::HostSwitcher {
-                            cursor: cursor - 1,
-                            custom_input,
-                            entering_custom: false,
-                        });
-                    }
-                }
-                KeyCode::Down => {
-                    if !entering_custom && cursor < self.preset_hosts.len() {
-                        self.modal = Some(Modal::HostSwitcher {
-                            cursor: cursor + 1,
-                            custom_input,
-                            entering_custom: false,
-                        });
-                    }
-                }
-                KeyCode::Tab => {
-                    let next_entering = !entering_custom;
-                    self.modal = Some(Modal::HostSwitcher {
-                        cursor,
-                        custom_input,
-                        entering_custom: next_entering,
-                    });
-                }
-                KeyCode::Char(c) if entering_custom => {
-                    custom_input.push(c);
-                    self.modal = Some(Modal::HostSwitcher {
-                        cursor,
-                        custom_input,
-                        entering_custom: true,
-                    });
-                }
-                KeyCode::Backspace if entering_custom => {
-                    custom_input.pop();
-                    self.modal = Some(Modal::HostSwitcher {
-                        cursor,
-                        custom_input,
-                        entering_custom: true,
-                    });
-                }
-                KeyCode::Enter => {
-                    self.modal = None;
-                    if entering_custom || cursor == self.preset_hosts.len() {
-                        if !custom_input.trim().is_empty() {
-                            self.switch_host(&custom_input);
+            }) => {
+                if entering_custom {
+                    match key {
+                        KeyCode::Tab => {
+                            custom_input.clear_pending();
+                            self.modal = Some(Modal::HostSwitcher {
+                                cursor,
+                                custom_input,
+                                entering_custom: false,
+                            });
+                            return;
                         }
-                    } else if let Some(preset) = self.preset_hosts.get(cursor).cloned() {
-                        self.switch_host(&preset);
+                        KeyCode::Enter if custom_input.pending().is_none() => {
+                            self.modal = None;
+                            if !custom_input.as_str().trim().is_empty() {
+                                self.switch_host(custom_input.as_str());
+                            }
+                            return;
+                        }
+                        _ => match custom_input.handle_key(key) {
+                            KeyOutcome::Unchanged | KeyOutcome::TextChanged => {
+                                self.modal = Some(Modal::HostSwitcher {
+                                    cursor,
+                                    custom_input,
+                                    entering_custom: true,
+                                });
+                                return;
+                            }
+                            KeyOutcome::Passthrough => {
+                                if key == KeyCode::Esc {
+                                    self.modal = None;
+                                    return;
+                                }
+                            }
+                        },
                     }
+                    return;
                 }
-                _ => {}
-            },
+
+                match key {
+                    KeyCode::Esc => self.modal = None,
+                    KeyCode::Up => {
+                        if cursor > 0 {
+                            self.modal = Some(Modal::HostSwitcher {
+                                cursor: cursor - 1,
+                                custom_input,
+                                entering_custom: false,
+                            });
+                        }
+                    }
+                    KeyCode::Down => {
+                        if cursor < self.preset_hosts.len() {
+                            self.modal = Some(Modal::HostSwitcher {
+                                cursor: cursor + 1,
+                                custom_input,
+                                entering_custom: false,
+                            });
+                        }
+                    }
+                    KeyCode::Tab => {
+                        self.modal = Some(Modal::HostSwitcher {
+                            cursor,
+                            custom_input,
+                            entering_custom: true,
+                        });
+                    }
+                    KeyCode::Enter => {
+                        self.modal = None;
+                        if cursor == self.preset_hosts.len() {
+                            if !custom_input.as_str().trim().is_empty() {
+                                self.switch_host(custom_input.as_str());
+                            }
+                        } else if let Some(preset) = self.preset_hosts.get(cursor).cloned() {
+                            self.switch_host(&preset);
+                        }
+                    }
+                    _ => {}
+                }
+            }
 
             Some(Modal::Search { mut input }) => match key {
-                KeyCode::Esc => {
+                KeyCode::Enter if input.pending().is_none() => {
                     self.modal = None;
-                    self.search_query = None;
-                    self.load_notes();
-                }
-                KeyCode::Enter => {
-                    self.modal = None;
-                    self.search_query = if input.trim().is_empty() {
+                    let q = input.as_str().trim();
+                    self.search_query = if q.is_empty() {
                         None
                     } else {
-                        Some(input.trim().to_string())
+                        Some(q.to_string())
                     };
                     self.load_notes();
                 }
-                KeyCode::Char(c) => {
-                    input.push(c);
-                    self.modal = Some(Modal::Search {
-                        input: input.clone(),
-                    });
-                    self.search_query = Some(input);
-                    self.load_notes();
-                }
-                KeyCode::Backspace => {
-                    input.pop();
-                    self.modal = Some(Modal::Search {
-                        input: input.clone(),
-                    });
-                    self.search_query = if input.is_empty() { None } else { Some(input) };
-                    self.load_notes();
-                }
-                _ => {}
+                _ => match input.handle_key(key) {
+                    KeyOutcome::TextChanged => {
+                        let q = input.as_str().to_string();
+                        self.modal = Some(Modal::Search { input });
+                        self.search_query = if q.is_empty() { None } else { Some(q) };
+                        self.load_notes();
+                    }
+                    KeyOutcome::Unchanged => {
+                        self.modal = Some(Modal::Search { input });
+                    }
+                    KeyOutcome::Passthrough => {
+                        if key == KeyCode::Esc {
+                            self.modal = None;
+                            self.search_query = None;
+                            self.load_notes();
+                        }
+                    }
+                },
             },
 
             Some(Modal::QuickAppendNote {
@@ -1032,8 +1053,9 @@ impl App {
                 mut as_task,
                 focus_field,
             }) => match key {
-                KeyCode::Esc => self.modal = None,
                 KeyCode::Tab => {
+                    content_input.clear_pending();
+                    section_input.clear_pending();
                     self.modal = Some(Modal::QuickAppendNote {
                         content_input,
                         section_input,
@@ -1042,6 +1064,8 @@ impl App {
                     });
                 }
                 KeyCode::BackTab => {
+                    content_input.clear_pending();
+                    section_input.clear_pending();
                     self.modal = Some(Modal::QuickAppendNote {
                         content_input,
                         section_input,
@@ -1058,43 +1082,44 @@ impl App {
                         focus_field,
                     });
                 }
-                KeyCode::Enter => {
-                    if !content_input.trim().is_empty() {
-                        let sec = if section_input.trim().is_empty() {
+                KeyCode::Enter
+                    if (focus_field == 0 && content_input.pending().is_none())
+                        || (focus_field == 1 && section_input.pending().is_none())
+                        || focus_field == 2 =>
+                {
+                    if !content_input.as_str().trim().is_empty() {
+                        let sec = if section_input.as_str().trim().is_empty() {
                             None
                         } else {
-                            Some(section_input.trim())
+                            Some(section_input.as_str().trim())
                         };
-                        self.append_note_content(content_input.trim(), sec, as_task);
+                        self.append_note_content(content_input.as_str().trim(), sec, as_task);
                     }
                     self.modal = None;
                 }
-                KeyCode::Char(c) => {
-                    if focus_field == 0 {
-                        content_input.push(c);
-                    } else if focus_field == 1 {
-                        section_input.push(c);
+                _ if focus_field == 0 || focus_field == 1 => {
+                    let active = if focus_field == 0 {
+                        &mut content_input
+                    } else {
+                        &mut section_input
+                    };
+                    match active.handle_key(key) {
+                        KeyOutcome::Unchanged | KeyOutcome::TextChanged => {
+                            self.modal = Some(Modal::QuickAppendNote {
+                                content_input,
+                                section_input,
+                                as_task,
+                                focus_field,
+                            });
+                        }
+                        KeyOutcome::Passthrough => {
+                            if key == KeyCode::Esc {
+                                self.modal = None;
+                            }
+                        }
                     }
-                    self.modal = Some(Modal::QuickAppendNote {
-                        content_input,
-                        section_input,
-                        as_task,
-                        focus_field,
-                    });
                 }
-                KeyCode::Backspace => {
-                    if focus_field == 0 {
-                        content_input.pop();
-                    } else if focus_field == 1 {
-                        section_input.pop();
-                    }
-                    self.modal = Some(Modal::QuickAppendNote {
-                        content_input,
-                        section_input,
-                        as_task,
-                        focus_field,
-                    });
-                }
+                KeyCode::Esc => self.modal = None,
                 _ => {}
             },
 
@@ -1104,8 +1129,9 @@ impl App {
                 mut desc_input,
                 focus_desc,
             }) => match key {
-                KeyCode::Esc => self.modal = None,
                 KeyCode::Tab | KeyCode::BackTab => {
+                    name_input.clear_pending();
+                    desc_input.clear_pending();
                     self.modal = Some(Modal::ProjectForm {
                         id,
                         name_input,
@@ -1113,14 +1139,17 @@ impl App {
                         focus_desc: !focus_desc,
                     });
                 }
-                KeyCode::Enter => {
-                    if !name_input.trim().is_empty() {
+                KeyCode::Enter
+                    if (!focus_desc && name_input.pending().is_none())
+                        || (focus_desc && desc_input.pending().is_none()) =>
+                {
+                    if !name_input.as_str().trim().is_empty() {
                         let input = ProjectInput {
-                            name: name_input.trim().to_string(),
-                            description: if desc_input.trim().is_empty() {
+                            name: name_input.as_str().trim().to_string(),
+                            description: if desc_input.as_str().trim().is_empty() {
                                 None
                             } else {
-                                Some(desc_input.trim().to_string())
+                                Some(desc_input.as_str().trim().to_string())
                             },
                         };
 
@@ -1140,33 +1169,28 @@ impl App {
                     }
                     self.modal = None;
                 }
-                KeyCode::Char(c) => {
-                    if focus_desc {
-                        desc_input.push(c);
+                _ => {
+                    let active = if focus_desc {
+                        &mut desc_input
                     } else {
-                        name_input.push(c);
+                        &mut name_input
+                    };
+                    match active.handle_key(key) {
+                        KeyOutcome::Unchanged | KeyOutcome::TextChanged => {
+                            self.modal = Some(Modal::ProjectForm {
+                                id,
+                                name_input,
+                                desc_input,
+                                focus_desc,
+                            });
+                        }
+                        KeyOutcome::Passthrough => {
+                            if key == KeyCode::Esc {
+                                self.modal = None;
+                            }
+                        }
                     }
-                    self.modal = Some(Modal::ProjectForm {
-                        id,
-                        name_input,
-                        desc_input,
-                        focus_desc,
-                    });
                 }
-                KeyCode::Backspace => {
-                    if focus_desc {
-                        desc_input.pop();
-                    } else {
-                        name_input.pop();
-                    }
-                    self.modal = Some(Modal::ProjectForm {
-                        id,
-                        name_input,
-                        desc_input,
-                        focus_desc,
-                    });
-                }
-                _ => {}
             },
 
             Some(Modal::NoteForm {
@@ -1176,8 +1200,8 @@ impl App {
                 mut pinned,
                 focus_field,
             }) => match key {
-                KeyCode::Esc => self.modal = None,
                 KeyCode::Tab => {
+                    title_input.clear_pending();
                     let next = (focus_field + 1) % 3;
                     self.modal = Some(Modal::NoteForm {
                         id,
@@ -1188,6 +1212,7 @@ impl App {
                     });
                 }
                 KeyCode::BackTab => {
+                    title_input.clear_pending();
                     let prev = (focus_field + 2) % 3;
                     self.modal = Some(Modal::NoteForm {
                         id,
@@ -1197,7 +1222,7 @@ impl App {
                         focus_field: prev,
                     });
                 }
-                KeyCode::Left if focus_field == 1 => {
+                KeyCode::Left | KeyCode::Char('h') if focus_field == 1 => {
                     let next_idx = if project_choice_idx > 0 {
                         project_choice_idx - 1
                     } else {
@@ -1211,7 +1236,7 @@ impl App {
                         focus_field,
                     });
                 }
-                KeyCode::Right if focus_field == 1 => {
+                KeyCode::Right | KeyCode::Char('l') if focus_field == 1 => {
                     let next_idx = (project_choice_idx + 1) % (self.projects.len() + 1);
                     self.modal = Some(Modal::NoteForm {
                         id,
@@ -1231,8 +1256,8 @@ impl App {
                         focus_field,
                     });
                 }
-                KeyCode::Enter => {
-                    if !title_input.trim().is_empty() {
+                KeyCode::Enter if focus_field != 0 || title_input.pending().is_none() => {
+                    if !title_input.as_str().trim().is_empty() {
                         let selected_pid = if project_choice_idx == 0 {
                             None
                         } else {
@@ -1240,7 +1265,7 @@ impl App {
                         };
 
                         let input = NoteInput {
-                            title: title_input.trim().to_string(),
+                            title: title_input.as_str().trim().to_string(),
                             project_id: Some(selected_pid),
                             pinned: Some(pinned),
                             ..Default::default()
@@ -1264,26 +1289,23 @@ impl App {
                     }
                     self.modal = None;
                 }
-                KeyCode::Char(c) if focus_field == 0 => {
-                    title_input.push(c);
-                    self.modal = Some(Modal::NoteForm {
-                        id,
-                        title_input,
-                        project_choice_idx,
-                        pinned,
-                        focus_field,
-                    });
-                }
-                KeyCode::Backspace if focus_field == 0 => {
-                    title_input.pop();
-                    self.modal = Some(Modal::NoteForm {
-                        id,
-                        title_input,
-                        project_choice_idx,
-                        pinned,
-                        focus_field,
-                    });
-                }
+                _ if focus_field == 0 => match title_input.handle_key(key) {
+                    KeyOutcome::Unchanged | KeyOutcome::TextChanged => {
+                        self.modal = Some(Modal::NoteForm {
+                            id,
+                            title_input,
+                            project_choice_idx,
+                            pinned,
+                            focus_field,
+                        });
+                    }
+                    KeyOutcome::Passthrough => {
+                        if key == KeyCode::Esc {
+                            self.modal = None;
+                        }
+                    }
+                },
+                KeyCode::Esc => self.modal = None,
                 _ => {}
             },
 
@@ -1349,15 +1371,8 @@ impl App {
 
                 if let Some(mut path_str) = upload_input {
                     match key {
-                        KeyCode::Esc => {
-                            self.modal = Some(Modal::Attachments {
-                                cursor,
-                                upload_input: None,
-                                dest_input: None,
-                            });
-                        }
-                        KeyCode::Enter => {
-                            let p = PathBuf::from(path_str.trim());
+                        KeyCode::Enter if path_str.pending().is_none() => {
+                            let p = PathBuf::from(path_str.as_str().trim());
                             if p.exists() {
                                 if let Some(d) = &self.current_note {
                                     match self.client.upload_attachment(d.id, &p) {
@@ -1380,39 +1395,33 @@ impl App {
                                 dest_input: None,
                             });
                         }
-                        KeyCode::Char(c) => {
-                            path_str.push(c);
-                            self.modal = Some(Modal::Attachments {
-                                cursor,
-                                upload_input: Some(path_str),
-                                dest_input: None,
-                            });
-                        }
-                        KeyCode::Backspace => {
-                            path_str.pop();
-                            self.modal = Some(Modal::Attachments {
-                                cursor,
-                                upload_input: Some(path_str),
-                                dest_input: None,
-                            });
-                        }
-                        _ => {}
+                        _ => match path_str.handle_key(key) {
+                            KeyOutcome::Unchanged | KeyOutcome::TextChanged => {
+                                self.modal = Some(Modal::Attachments {
+                                    cursor,
+                                    upload_input: Some(path_str),
+                                    dest_input: None,
+                                });
+                            }
+                            KeyOutcome::Passthrough => {
+                                if key == KeyCode::Esc {
+                                    self.modal = Some(Modal::Attachments {
+                                        cursor,
+                                        upload_input: None,
+                                        dest_input: None,
+                                    });
+                                }
+                            }
+                        },
                     }
                     return;
                 }
 
                 if let Some(mut save_str) = dest_input {
                     match key {
-                        KeyCode::Esc => {
-                            self.modal = Some(Modal::Attachments {
-                                cursor,
-                                upload_input: None,
-                                dest_input: None,
-                            });
-                        }
-                        KeyCode::Enter => {
+                        KeyCode::Enter if save_str.pending().is_none() => {
                             if let Some(att) = attachments.get(cursor) {
-                                let p = PathBuf::from(save_str.trim());
+                                let p = PathBuf::from(save_str.as_str().trim());
                                 match self.client.download_attachment(&att.url, &p) {
                                     Ok(_) => self.set_status(
                                         format!("Downloaded attachment to {:?}", p),
@@ -1429,23 +1438,24 @@ impl App {
                                 dest_input: None,
                             });
                         }
-                        KeyCode::Char(c) => {
-                            save_str.push(c);
-                            self.modal = Some(Modal::Attachments {
-                                cursor,
-                                upload_input: None,
-                                dest_input: Some(save_str),
-                            });
-                        }
-                        KeyCode::Backspace => {
-                            save_str.pop();
-                            self.modal = Some(Modal::Attachments {
-                                cursor,
-                                upload_input: None,
-                                dest_input: Some(save_str),
-                            });
-                        }
-                        _ => {}
+                        _ => match save_str.handle_key(key) {
+                            KeyOutcome::Unchanged | KeyOutcome::TextChanged => {
+                                self.modal = Some(Modal::Attachments {
+                                    cursor,
+                                    upload_input: None,
+                                    dest_input: Some(save_str),
+                                });
+                            }
+                            KeyOutcome::Passthrough => {
+                                if key == KeyCode::Esc {
+                                    self.modal = Some(Modal::Attachments {
+                                        cursor,
+                                        upload_input: None,
+                                        dest_input: None,
+                                    });
+                                }
+                            }
+                        },
                     }
                     return;
                 }
@@ -1473,7 +1483,7 @@ impl App {
                     KeyCode::Char('u') => {
                         self.modal = Some(Modal::Attachments {
                             cursor,
-                            upload_input: Some(String::new()),
+                            upload_input: Some(TextInput::default()),
                             dest_input: None,
                         });
                     }
@@ -1483,7 +1493,7 @@ impl App {
                             self.modal = Some(Modal::Attachments {
                                 cursor,
                                 upload_input: None,
-                                dest_input: Some(default_dest),
+                                dest_input: Some(TextInput::new(default_dest)),
                             });
                         }
                     }

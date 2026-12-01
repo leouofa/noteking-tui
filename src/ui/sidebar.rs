@@ -1,28 +1,17 @@
 use ratatui::{
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, List, ListItem},
+    widgets::{Block, Borders, List, ListItem},
     Frame,
 };
 
 use crate::app::{App, Pane};
+use crate::ui::theme;
 
 pub fn render(f: &mut Frame, app: &App, area: Rect) {
     let is_focused = app.focused_pane == Pane::Sidebar;
-    let border_color = if is_focused {
-        Color::Yellow
-    } else {
-        Color::DarkGray
-    };
-
-    let title_style = if is_focused {
-        Style::default()
-            .fg(Color::Yellow)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::Gray)
-    };
+    let title_style = theme::pane_title_style(is_focused);
 
     let mut items = Vec::new();
 
@@ -39,17 +28,18 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
 
         let style = if is_selected {
             Style::default()
-                .fg(Color::LightYellow)
+                .fg(theme::ACCENT)
+                .bg(theme::BG_HIGHLIGHT)
                 .add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(Color::White)
+            Style::default().fg(theme::FG_PRIMARY)
         };
 
         let count_str = format!("({})", count);
         let line = Line::from(vec![
             Span::styled(prefix, style),
             Span::styled(format!("{:<14}", label), style),
-            Span::styled(count_str, Style::default().fg(Color::DarkGray)),
+            Span::styled(count_str, Style::default().fg(theme::FG_MUTED)),
         ]);
         items.push(ListItem::new(line));
     }
@@ -57,21 +47,21 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
     // Divider
     items.push(ListItem::new(Line::from(Span::styled(
         " ───────────────────────",
-        Style::default().fg(Color::DarkGray),
+        Style::default().fg(theme::FG_MUTED),
     ))));
 
     // Projects Header
     items.push(ListItem::new(Line::from(Span::styled(
         "  PROJECTS",
         Style::default()
-            .fg(Color::DarkGray)
+            .fg(theme::FG_MUTED)
             .add_modifier(Modifier::BOLD),
     ))));
 
     if app.projects.is_empty() {
         items.push(ListItem::new(Line::from(Span::styled(
             "   (no projects)",
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(theme::FG_MUTED),
         ))));
     } else {
         for (idx, proj) in app.projects.iter().enumerate() {
@@ -81,10 +71,11 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
 
             let style = if is_selected {
                 Style::default()
-                    .fg(Color::LightYellow)
+                    .fg(theme::ACCENT)
+                    .bg(theme::BG_HIGHLIGHT)
                     .add_modifier(Modifier::BOLD)
             } else {
-                Style::default().fg(Color::White)
+                Style::default().fg(theme::FG_PRIMARY)
             };
 
             let count_str = format!("({})", proj.notes_count);
@@ -98,7 +89,7 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
             let line = Line::from(vec![
                 Span::styled(prefix, style),
                 Span::styled(format!("{:<14}", name_truncated), style),
-                Span::styled(count_str, Style::default().fg(Color::DarkGray)),
+                Span::styled(count_str, Style::default().fg(theme::FG_MUTED)),
             ]);
             items.push(ListItem::new(line));
         }
@@ -107,21 +98,21 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
     // Divider
     items.push(ListItem::new(Line::from(Span::styled(
         " ───────────────────────",
-        Style::default().fg(Color::DarkGray),
+        Style::default().fg(theme::FG_MUTED),
     ))));
 
     // Pinned Header
     items.push(ListItem::new(Line::from(Span::styled(
         "  PINNED",
         Style::default()
-            .fg(Color::DarkGray)
+            .fg(theme::FG_MUTED)
             .add_modifier(Modifier::BOLD),
     ))));
 
     if app.pinned_notes.is_empty() {
         items.push(ListItem::new(Line::from(Span::styled(
             "   (no pinned notes)",
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(theme::FG_MUTED),
         ))));
     } else {
         for (idx, note) in app.pinned_notes.iter().enumerate() {
@@ -131,10 +122,11 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
 
             let style = if is_selected {
                 Style::default()
-                    .fg(Color::LightYellow)
+                    .fg(theme::ACCENT)
+                    .bg(theme::BG_HIGHLIGHT)
                     .add_modifier(Modifier::BOLD)
             } else {
-                Style::default().fg(Color::White)
+                Style::default().fg(theme::FG_PRIMARY)
             };
 
             let char_count = note.title.chars().count();
@@ -155,10 +147,13 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
 
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(border_color))
+        .border_type(theme::pane_border_type(is_focused))
+        .border_style(theme::pane_border_style(is_focused))
+        .style(Style::default().bg(theme::BG_DARK).fg(theme::FG_PRIMARY))
         .title(Span::styled(" [1] Scopes & Projects ", title_style));
 
-    let list = List::new(items).block(block);
+    let list = List::new(items)
+        .style(Style::default().bg(theme::BG_DARK).fg(theme::FG_PRIMARY))
+        .block(block);
     f.render_widget(list, area);
 }

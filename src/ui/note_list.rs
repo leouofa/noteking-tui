@@ -1,30 +1,19 @@
 use ratatui::{
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, List, ListItem},
+    widgets::{Block, Borders, List, ListItem},
     Frame,
 };
 
 use crate::app::{App, Pane, ScopeItem};
 use crate::checklist::checklist_progress;
 use crate::format::date_short;
+use crate::ui::theme;
 
 pub fn render(f: &mut Frame, app: &App, area: Rect) {
     let is_focused = app.focused_pane == Pane::Notes;
-    let border_color = if is_focused {
-        Color::Yellow
-    } else {
-        Color::DarkGray
-    };
-
-    let title_style = if is_focused {
-        Style::default()
-            .fg(Color::Yellow)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::Gray)
-    };
+    let title_style = theme::pane_title_style(is_focused);
 
     let scope_name = match app.get_sidebar_item(app.sidebar_selected) {
         ScopeItem::All => "All Notes".to_string(),
@@ -41,7 +30,7 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
     if app.notes.is_empty() {
         items.push(ListItem::new(Line::from(Span::styled(
             "  (no notes found — press 'n' to create one)",
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(theme::FG_MUTED),
         ))));
     } else {
         for (idx, note) in app.notes.iter().enumerate() {
@@ -50,28 +39,29 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
 
             let star = if note.pinned { "★ " } else { "  " };
             let star_style = if note.pinned {
-                Style::default().fg(Color::Yellow)
+                Style::default().fg(theme::YELLOW)
             } else {
-                Style::default().fg(Color::DarkGray)
+                Style::default().fg(theme::FG_MUTED)
             };
 
             let item_title_style = if is_selected {
                 Style::default()
-                    .fg(Color::LightYellow)
+                    .fg(theme::ACCENT)
+                    .bg(theme::BG_HIGHLIGHT)
                     .add_modifier(Modifier::BOLD)
             } else {
-                Style::default().fg(Color::White)
+                Style::default().fg(theme::FG_PRIMARY)
             };
 
             // Checklist progress if note contains tasks
             let (done, total) = checklist_progress(note.body.as_deref().unwrap_or(""));
             let progress_span = if total > 0 {
                 let color = if done == total {
-                    Color::Green
+                    theme::GREEN
                 } else if done > 0 {
-                    Color::LightYellow
+                    theme::YELLOW
                 } else {
-                    Color::DarkGray
+                    theme::FG_MUTED
                 };
                 Span::styled(format!(" [{}/{}]", done, total), Style::default().fg(color))
             } else {
@@ -82,7 +72,7 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
             let att_span = if note.attachments_count > 0 {
                 Span::styled(
                     format!(" 📎{}", note.attachments_count),
-                    Style::default().fg(Color::Blue),
+                    Style::default().fg(theme::ACCENT),
                 )
             } else {
                 Span::raw("")
@@ -92,7 +82,7 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
             let proj_span = if let Some(pname) = &note.project_name {
                 Span::styled(
                     format!(" · {}", pname),
-                    Style::default().fg(Color::Magenta),
+                    Style::default().fg(theme::PURPLE),
                 )
             } else {
                 Span::raw("")
@@ -105,7 +95,7 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
                 .unwrap_or_default();
             let date_span = Span::styled(
                 format!("  {}", date_str),
-                Style::default().fg(Color::DarkGray),
+                Style::default().fg(theme::FG_MUTED),
             );
 
             let line = Line::from(vec![
@@ -124,10 +114,13 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
 
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(border_color))
+        .border_type(theme::pane_border_type(is_focused))
+        .border_style(theme::pane_border_style(is_focused))
+        .style(Style::default().bg(theme::BG_MAIN).fg(theme::FG_PRIMARY))
         .title(Span::styled(title_text, title_style));
 
-    let list = List::new(items).block(block);
+    let list = List::new(items)
+        .style(Style::default().bg(theme::BG_MAIN).fg(theme::FG_PRIMARY))
+        .block(block);
     f.render_widget(list, area);
 }
