@@ -64,7 +64,7 @@ Download the pre-built Apple Silicon (arm64) binary directly from GitHub release
 
 ```bash
 mkdir -p ~/.local/bin && \
-curl -fsSL https://github.com/leouofa/noteking-tui/releases/download/v1.2.0/noteking-tui -o ~/.local/bin/noteking-tui && \
+curl -fsSL https://github.com/leouofa/noteking-tui/releases/download/v1.2.1/noteking-tui -o ~/.local/bin/noteking-tui && \
 chmod +x ~/.local/bin/noteking-tui
 ```
 
